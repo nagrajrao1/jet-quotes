@@ -15,5 +15,8 @@ A one-page quotation builder for the charter team. Open `index.html` in any brow
 - **Copy for WhatsApp** (with *bold*) or **Copy for email** (plain text).
 - **Rates & settings**: edit hourly rates, LBT, handling and the block-time formula. Changes apply to the current quote only; **New quote** (or reloading the page) always starts from the standard rates.
 
+## Recent quotes
+Every quote is saved when it is copied (or with **Save to recent quotes**). **Recent quotes** in the header lists the last 5 per aircraft (Show more for up to 20); click one to reopen it with the rates it was quoted at. On the published page the list is shared with the team; in a downloaded `index.html` it is kept in that browser only.
+
 ## Editing
 Edit `src/quote-desk.html`, then run `./build.sh` to regenerate `index.html`. Standard rates live in the `DEFAULTS` object at the top of the script.

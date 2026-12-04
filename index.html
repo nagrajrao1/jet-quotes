@@ -51,6 +51,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
@@ -210,6 +211,28 @@ table.set input { padding: 6px 8px; font-family: var(--f-mono); font-size: 13px;
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .toast, .switch i, .switch i::after { transition: none; } }
 footer { color: var(--muted); font-size: 12px; text-align: center; }
+/* Recent quotes */
+dialog.hist { border: 1px solid var(--line); border-radius: 18px; padding: 0; width: min(680px, calc(100vw - 32px)); max-height: min(80vh, 760px); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+dialog.hist::backdrop { background: rgba(10, 15, 26, .45); }
+.hist-in { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; max-height: min(80vh, 760px); }
+.hist-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px 10px; }
+.hist-head h2 { font-size: 18px; }
+.tabs { display: flex; gap: 6px; padding: 0 18px 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.tab { font: inherit; font-weight: 600; font-size: 13px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tab .n { font-family: var(--f-mono); font-size: 11px; opacity: .8; }
+.hist-list { overflow-y: auto; padding: 10px 12px; display: grid; gap: 8px; align-content: start; }
+.hrow { font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.hrow:hover { border-color: var(--accent); }
+.hrow .route { font-family: var(--f-mono); font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.hrow .amt { font-family: var(--f-mono); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.hrow small { color: var(--muted); font-size: 12px; }
+.hrow small.r { text-align: right; }
+.hist-foot { padding: 10px 18px 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.hist-empty { color: var(--muted); padding: 24px 8px; text-align: center; }
+.hist-badge { font-family: var(--f-mono); font-size: 11px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 7px; }
+.q-actions .wide { grid-column: 1 / -1; }
+
 </style>
 
 <div class="wrap">
@@ -224,6 +247,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       </div>
     </div>
     <div class="top-actions">
+      <button class="btn" id="btn-hist" type="button">Recent quotes <span class="hist-badge" id="hist-count" hidden></span></button>
       <button class="btn ghost" id="btn-new" type="button">New quote</button>
     </div>
   </header>
@@ -349,6 +373,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       <div class="q-actions">
         <button class="btn primary" id="copy-wa" type="button">Copy for WhatsApp</button>
         <button class="btn" id="copy-plain" type="button">Copy for email</button>
+        <button class="btn ghost wide" id="btn-save" type="button">Save to recent quotes</button>
       </div>
       <details class="q-preview" id="q-preview-d">
         <summary>Preview the copied text</summary>
@@ -359,6 +384,14 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
   <footer>Block times are estimates for quoting. Confirm final timings with flight ops before issuing a firm quote.</footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="hist" id="hist" aria-labelledby="hist-title">
+  <div class="hist-in">
+    <div class="hist-head"><h2 id="hist-title">Recent quotes</h2><button class="icon-btn" id="hist-close" type="button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="tabs" role="tablist" id="hist-tabs"></div>
+    <div class="hist-list" id="hist-list"></div>
+    <div class="hist-foot"><span class="hint" id="hist-where">Loading…</span><button class="btn" id="hist-more" type="button">Show more</button></div>
+  </div>
+</dialog>
 
 <script>
 (function () {
@@ -535,7 +568,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
   function freshState() {
     var start = addDays(new Date(), 2), end = addDays(start, 2);
     return {
-      ref: "Q-" + toISO(new Date()).replace(/-/g, "").slice(2) + "-" + String(Math.floor(Math.random() * 900) + 100),
+      ref: "Q-" + toISO(new Date()).replace(/-/g, "").slice(2) + "-" + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0"),
       aircraft: "ZST", client: "",
       sectors: [
         { from: "BOM", to: "DEL", date: toISO(start), bt: "" },
@@ -938,10 +971,165 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       navigator.clipboard.writeText(text).then(function () { toast(wa ? "Copied. Paste into WhatsApp" : "Copied. Paste into your email"); }, function () { fallbackCopy(text); });
     } else fallbackCopy(text);
   }
-  $("copy-wa").addEventListener("click", function () { copy(true); });
-  $("copy-plain").addEventListener("click", function () { copy(false); });
+  $("copy-wa").addEventListener("click", function () { copy(true); saveQuote(true); });
+  $("copy-plain").addEventListener("click", function () { copy(false); saveQuote(true); });
+  $("btn-save").addEventListener("click", function () { saveQuote(false); });
+
+  /* ---------- Recent quotes ----------
+     Shared with the team through the artifact's database when available
+     (collection "quotes", one document per quote ref); otherwise kept in
+     this browser only. Saved on every copy and on "Save to recent quotes". */
+  var HIST_KEY = "jqd-history-v1", SHOW_FEW = 5, SHOW_MANY = 20;
+  var hist = { mode: "loading", rows: { NDA: [], ZST: [], APL: [] }, tab: null, many: false, db: null, canWrite: true };
+  function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
+  function str(v, max) { return String(v == null ? "" : v).slice(0, max || 200); }
+  function snapshotQuote() {
+    var c = compute();
+    return {
+      ref: state.ref, aircraft: state.aircraft, client: state.client.trim(),
+      route: routeString(c.secs), start: state.start || "", end: state.end || "", days: state.days,
+      blockMin: c.blockMin, subtotal: Math.round(c.subtotal), grand: Math.round(c.grand),
+      savedAt: Date.now(),
+      state: JSON.parse(JSON.stringify(state)), rates: JSON.parse(JSON.stringify(S))
+    };
+  }
+  function hasContent(c) { return c.blockMin > 0 || c.subtotal > 0; }
+  function localRead() {
+    try { var a = JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function localWrite(q) {
+    try {
+      var a = localRead().filter(function (x) { return x && x.ref !== q.ref; });
+      a.unshift(q);
+      var keep = [], per = {};
+      a.forEach(function (x) { per[x.aircraft] = (per[x.aircraft] || 0) + 1; if (per[x.aircraft] <= SHOW_MANY) keep.push(x); });
+      localStorage.setItem(HIST_KEY, JSON.stringify(keep));
+      return true;
+    } catch (e) { return false; }
+  }
+  function localLoad() {
+    var a = localRead();
+    ["NDA", "ZST", "APL"].forEach(function (k) {
+      hist.rows[k] = a.filter(function (x) { return x && x.aircraft === k; }).sort(function (x, y) { return num(y.savedAt) - num(x.savedAt); }).slice(0, SHOW_MANY);
+    });
+    renderHist();
+  }
+  var saving = false;
+  function saveQuote(quiet) {
+    var c = compute();
+    if (!hasContent(c)) { if (!quiet) toast("Add a sector before saving"); return; }
+    var q = snapshotQuote();
+    if (hist.db && hist.canWrite) {
+      if (saving) return; saving = true;
+      hist.db.collection("quotes").doc(q.ref).set(q).then(function () {
+        saving = false; if (!quiet) toast("Saved to recent quotes");
+      }, function (e) {
+        saving = false;
+        if (e && e.code === "invalid_argument") { hist.canWrite = false; }
+        if (e && e.code === "quota_exceeded") { toast("Quote history is full. Ask the owner to clear old quotes."); return; }
+        localWrite(q); localLoad(); if (!quiet) toast("Saved on this device only");
+      });
+    } else {
+      localWrite(q); localLoad();
+      if (!quiet) toast(hist.mode === "local" ? "Saved on this device" : "Saved");
+    }
+  }
+  function fmtWhen(ms) {
+    var d = new Date(num(ms)); if (!num(ms)) return "";
+    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) + ", " + d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  }
+  function renderHist() {
+    var total = hist.rows.NDA.length + hist.rows.ZST.length + hist.rows.APL.length;
+    var badge = $("hist-count"); badge.hidden = !total; badge.textContent = total > 99 ? "99+" : String(total);
+    if (!$("hist").open) return;
+    var tab = hist.tab || state.aircraft;
+    $("hist-tabs").innerHTML = ["NDA", "ZST", "APL"].map(function (k) {
+      return '<button class="tab" role="tab" type="button" data-tab="' + k + '" aria-selected="' + (k === tab) + '">' + S.aircraft[k].reg + ' <span class="n">' + hist.rows[k].length + "</span></button>";
+    }).join("");
+    var rows = hist.rows[tab].slice(0, hist.many ? SHOW_MANY : SHOW_FEW);
+    var list = $("hist-list");
+    if (hist.mode === "loading" && !rows.length) list.innerHTML = '<div class="hist-empty">Loading recent quotes…</div>';
+    else if (!rows.length) list.innerHTML = '<div class="hist-empty">No ' + S.aircraft[tab].reg + " quotes yet. Quotes are saved here when you copy them or press <b>Save to recent quotes</b>.</div>";
+    else list.innerHTML = rows.map(function (q) {
+      var dates = q.start ? fmtDate(str(q.start, 10), false) + (q.end && q.end !== q.start ? " – " + fmtDate(str(q.end, 10), false) : "") : "No dates";
+      return '<button class="hrow" type="button" data-ref="' + esc(str(q.ref, 40)) + '">' +
+        '<span class="route">' + esc(str(q.route, 120) || "—") + "</span>" +
+        '<span class="amt">' + inr(num(q.subtotal)) + "</span>" +
+        "<small>" + esc(str(q.client, 80) || "No client name") + " · " + esc(dates) + " · " + hm(num(q.blockMin)) + " block</small>" +
+        '<small class="r">' + esc(str(q.ref, 40)) + " · " + esc(fmtWhen(q.savedAt)) + "</small></button>";
+    }).join("");
+    var more = $("hist-more");
+    more.hidden = hist.rows[tab].length <= SHOW_FEW;
+    more.textContent = hist.many ? "Show fewer" : "Show more";
+    $("hist-where").textContent = hist.mode === "shared" ? "Shared with everyone on your team who opens this page." :
+      hist.mode === "local" ? "Saved in this browser only. Sign in to share quotes with your team." :
+      hist.mode === "stale" ? "Can't reach saved quotes right now. Showing what's available." : "Loading…";
+  }
+  function sanitizeState(x) {
+    var f = freshState();
+    if (!x || typeof x !== "object") return f;
+    if (S.aircraft[x.aircraft]) f.aircraft = x.aircraft;
+    f.ref = str(x.ref, 40) || f.ref; f.client = str(x.client, 120);
+    if (Array.isArray(x.sectors) && x.sectors.length) f.sectors = x.sectors.slice(0, 30).map(function (s) {
+      return { from: str(s && s.from, 40), to: str(s && s.to, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(s && s.date) ? s.date : "", bt: str(s && s.bt, 12) };
+    });
+    f.start = /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : ""; f.end = /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "";
+    f.days = Math.max(1, Math.min(365, Math.round(num(x.days)) || 1));
+    f.blockHrs = str(x.blockHrs, 12); f.lbtOn = x.lbtOn !== false;
+    f.ghOff = {}; if (x.ghOff && typeof x.ghOff === "object") Object.keys(x.ghOff).slice(0, 40).forEach(function (k) { if (x.ghOff[k]) f.ghOff[str(k, 10)] = true; });
+    f.extras = Array.isArray(x.extras) ? x.extras.slice(0, 20).map(function (e) { return { label: str(e && e.label, 80), amount: num(e && e.amount) || "" }; }) : [];
+    return f;
+  }
+  function sanitizeRates(r) {
+    var out = clone(DEFAULTS);
+    if (!r || typeof r !== "object") return out;
+    Object.keys(out.aircraft).forEach(function (k) {
+      var a = r.aircraft && r.aircraft[k]; if (!a) return;
+      ["speed", "rate", "lbt"].forEach(function (f) { if (num(a[f]) > 0) out.aircraft[k][f] = num(a[f]); });
+    });
+    ["heavy", "light"].forEach(function (c) { Object.keys(out.gh[c]).forEach(function (city) { var v = r.gh && r.gh[c] && r.gh[c][city]; if (v != null && num(v) >= 0) out.gh[c][city] = num(v); }); });
+    Object.keys(out.ghStation).forEach(function (k) { Object.keys(out.ghStation[k]).forEach(function (code) { var v = r.ghStation && r.ghStation[k] && r.ghStation[k][code]; if (v != null && num(v) >= 0) out.ghStation[k][code] = num(v); }); });
+    ["factor", "taxi", "round"].forEach(function (f) { if (num(r[f]) > 0) out[f] = num(r[f]); });
+    return out;
+  }
+  function openQuote(ref) {
+    var all = hist.rows.NDA.concat(hist.rows.ZST, hist.rows.APL);
+    var q = all.filter(function (x) { return x.ref === ref; })[0]; if (!q) return;
+    state = sanitizeState(q.state);
+    S = sanitizeRates(q.rates);
+    $("hist").close();
+    renderAll();
+    toast("Opened " + state.ref + " with the rates it was quoted at");
+  }
+  $("btn-hist").addEventListener("click", function () { hist.tab = state.aircraft; hist.many = false; $("hist").showModal(); renderHist(); });
+  $("hist-close").addEventListener("click", function () { $("hist").close(); });
+  $("hist").addEventListener("click", function (e) { if (e.target === $("hist")) $("hist").close(); });
+  $("hist-tabs").addEventListener("click", function (e) { var t = e.target.closest("[data-tab]"); if (!t) return; hist.tab = t.dataset.tab; hist.many = false; renderHist(); });
+  $("hist-more").addEventListener("click", function () { hist.many = !hist.many; renderHist(); });
+  $("hist-list").addEventListener("click", function (e) { var r = e.target.closest("[data-ref]"); if (r) openQuote(r.dataset.ref); });
+
+  function startHistory() {
+    localLoad(); hist.mode = "loading";
+    var c = window.claude;
+    if (!c || !c.use) { hist.mode = "local"; renderHist(); return; }
+    Promise.all([c.use("db"), c.use("user")]).then(function (res) {
+      var db = res[0], user = res[1];
+      if (!db) { hist.mode = "local"; renderHist(); return; }
+      hist.db = db;
+      if (user && user.can) user.can("data.write").then(function (ok) { if (ok === false) hist.canWrite = false; }, function () {});
+      var timer = setTimeout(function () { if (hist.mode === "loading") { hist.mode = "stale"; renderHist(); } }, 10000);
+      ["NDA", "ZST", "APL"].forEach(function (k) {
+        db.collection("quotes").where("aircraft", "==", k).orderBy("savedAt", "desc").limit(SHOW_MANY).onSnapshot(function (snap) {
+          hist.rows[k] = snap.docs.map(function (d) { return d.data(); }).filter(Boolean);
+          if (!snap.metadata.fromCache) { clearTimeout(timer); hist.mode = "shared"; }
+          renderHist();
+        }, function () { clearTimeout(timer); hist.mode = "stale"; renderHist(); });
+      });
+    }, function () { hist.mode = "local"; renderHist(); });
+  }
 
   renderDatalist();
+  startHistory();
   renderAll();
 
   // expose for testing
