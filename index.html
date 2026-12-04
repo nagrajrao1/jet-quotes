@@ -310,6 +310,12 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
                 <tbody></tbody>
               </table>
             </div>
+            <div class="tbl-wrap">
+              <table class="set" id="set-ghs">
+                <thead><tr><th>Airport-specific handling (₹)</th><th>Aircraft</th><th>Rate</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
             <div class="set-grid">
               <label class="field"><span>Routing factor (airways vs straight line)</span><input id="set-factor" type="number" step="0.01" min="1" max="1.5"></label>
               <label class="field"><span>Taxi + climb/descent allowance (min / sector)</span><input id="set-taxi" type="number" step="1" min="0" max="90"></label>
@@ -369,6 +375,10 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       heavy: { Mumbai: 300000, Delhi: 200000, Ahmedabad: 200000, Jaipur: 200000, Other: 80000 },
       light: { Mumbai: 150000, Delhi: 100000, Ahmedabad: 100000, Jaipur: 100000, Other: 40000 }
     },
+    // Airport-specific handling for one aircraft; overrides the table above.
+    ghStation: {
+      APL: { BOM: 300000, NAG: 150000, PNQ: 150000, GOI: 150000, GOX: 150000 }
+    },
     factor: 1.08,   // airways routing vs great circle
     taxi: 15,       // minutes per sector for taxi, climb & descent
     round: 5        // round each sector up to this many minutes
@@ -386,8 +396,29 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       "BOM-ATQ": 195,
       "ATQ-DEL": 70
     },
-    ZST: {},
-    APL: {}
+    ZST: {
+      "CJB-VAAM": 115,  // Coimbatore (VOCB) - Amravati
+      "VAAM-CJB": 115,
+      "BOM-DEL": 130,
+      "DEL-BOM": 130
+    },
+    APL: {
+      "CJB-VAAM": 115,  // Coimbatore (VOCB) - Amravati
+      "VAAM-CJB": 115,
+      "BOM-DEL": 130,
+      "DEL-BOM": 130,
+      "BOM-NAG": 85,
+      "NAG-BOM": 85,
+      "NAG-PNQ": 70,
+      "PNQ-BOM": 40,
+      "BOM-SAG": 45,
+      "SAG-NAG": 60,
+      "UDR-BOM": 85,
+      "BOM-GOI": 70,
+      "GOI-BOM": 70,
+      "BOM-GOX": 70,   // Goa Mopa, same as Dabolim
+      "GOX-BOM": 70
+    }
   };
   function fixedBT(acKey, a, b) {
     var t = FIXED_BT[acKey] || {};
@@ -427,7 +458,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
     KUU:["Kullu (Bhuntar)",31.8767,77.1544], SLV:["Shimla",31.0818,77.0680], PGH:["Pantnagar",29.0334,79.4737],
     GWL:["Gwalior",26.2933,78.2278], JLR:["Jabalpur",23.1778,80.0520], HJR:["Khajuraho",24.8172,79.9186],
     BKB:["Bikaner",28.0706,73.2072], JSA:["Jaisalmer",26.8887,70.8650], JRG:["Jharsuguda",21.9135,84.0504],
-    AGX:["Agatti",10.8237,72.1760],
+    AGX:["Agatti",10.8237,72.1760], VAAM:["Amravati",20.8146,77.7178],
     DXB:["Dubai",25.2532,55.3657], DWC:["Dubai (Al Maktoum)",24.8960,55.1614], AUH:["Abu Dhabi",24.4330,54.6511],
     SHJ:["Sharjah",25.3286,55.5172], DOH:["Doha",25.2731,51.6081], MCT:["Muscat",23.5933,58.2844],
     BAH:["Bahrain",26.2708,50.6336], RUH:["Riyadh",24.9576,46.6988], JED:["Jeddah",21.6796,39.1565],
@@ -458,11 +489,18 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
   function fromISO(s) { if (!s) return null; var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
   function fmtDate(s, withYear) { var d = fromISO(s); if (!d) return ""; return d.toLocaleDateString("en-IN", withYear === false ? { day: "2-digit", month: "short" } : { day: "2-digit", month: "short", year: "numeric" }); }
+  // ICAO codes and other spellings the team may type.
+  var ALIAS = {
+    VOCB: "CJB", VABB: "BOM", VIDP: "DEL", VANP: "NAG", VAPO: "PNQ", VOGO: "GOI", VOGA: "GOX",
+    VASD: "SAG", VAUD: "UDR", VAAH: "AMD", VIJP: "JAI", VOBL: "BLR", VOMM: "MAA", VOHS: "HYD",
+    VECC: "CCU", VIAR: "ATQ", AVR: "VAAM", AMRAVATI: "VAAM", MUMBAI: "BOM", MUM: "BOM", GOA: "GOI"
+  };
   function resolve(raw) {
     var s = String(raw || "").trim();
     if (!s) return "";
     var u = s.toUpperCase();
     if (AP[u]) return u;
+    if (ALIAS[u]) return ALIAS[u];
     var low = s.toLowerCase();
     for (var k in AP) if (AP[k][0].toLowerCase() === low) return k;
     for (var k2 in AP) if (AP[k2][0].toLowerCase().indexOf(low) === 0 && low.length >= 3) return k2;
@@ -485,6 +523,8 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
     return NaN;
   }
   function ghRate(code) {
+    var st = (S.ghStation || {})[state.aircraft];
+    if (st && st[code] != null) return { city: (AP[code] ? AP[code][0] : code) + " · " + S.aircraft[state.aircraft].reg, amount: st[code] };
     var cls = S.aircraft[state.aircraft].ghClass;
     var city = GH_CITY[code] || "Other";
     return { city: city, amount: S.gh[cls][city] };
@@ -764,6 +804,14 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
         "<td><input type='number' min='0' step='5000' id='sg-heavy-" + city + "' data-sg='heavy' data-k='" + city + "' value='" + S.gh.heavy[city] + "'></td>" +
         "<td><input type='number' min='0' step='5000' id='sg-light-" + city + "' data-sg='light' data-k='" + city + "' value='" + S.gh.light[city] + "'></td></tr>";
     }).join("");
+    var rows = [];
+    Object.keys(S.ghStation || {}).forEach(function (k) {
+      Object.keys(S.ghStation[k]).forEach(function (code) {
+        rows.push("<tr><td><b class='mono'>" + code + "</b> " + esc(AP[code] ? AP[code][0] : "") + "</td><td class='mono'>" + S.aircraft[k].reg + "</td>" +
+          "<td><input type='number' min='0' step='5000' id='sgs-" + k + "-" + code + "' data-sgs='" + k + "' data-k='" + code + "' value='" + S.ghStation[k][code] + "'></td></tr>");
+      });
+    });
+    $("set-ghs").querySelector("tbody").innerHTML = rows.join("");
     $("set-factor").value = S.factor; $("set-taxi").value = S.taxi; $("set-round").value = S.round;
   }
   document.querySelector(".set-body").addEventListener("input", function (e) {
@@ -771,6 +819,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
     if (t.value === "" || isNaN(v)) return;
     if (t.dataset.sa) S.aircraft[t.dataset.sa][t.dataset.k] = v;
     else if (t.dataset.sg) S.gh[t.dataset.sg][t.dataset.k] = v;
+    else if (t.dataset.sgs) S.ghStation[t.dataset.sgs][t.dataset.k] = v;
     else if (t.id === "set-factor") S.factor = v;
     else if (t.id === "set-taxi") S.taxi = v;
     else if (t.id === "set-round") S.round = v;
