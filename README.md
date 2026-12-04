@@ -3,7 +3,7 @@
 A one-page quotation builder for the charter team. Open `index.html` in any browser (no install, no internet needed apart from fonts).
 
 ## What it does
-- **Aircraft** (dropdown): VT-NDA (Citation CJ2+, 290 kt, ₹2,65,000/hr), VT-ZST (Challenger 604, 400 kt, ₹6,30,000/hr), VT-APL (Challenger 605, 400 kt, ₹6,30,000/hr).
+- **Aircraft** (dropdown): VT-NDA (Citation CJ2+, 290 kt, ₹2,65,000/hr), VT-ZST (Challenger 604, 400 kt, ₹6,30,000/hr), VT-APL (Challenger 605, 400 kt, ₹6,50,000/hr).
 - **Sectors**: type IATA codes or city names, `+ Add new sector` chains from the last arrival. Block time is estimated per sector:
   `great-circle NM × 1.08 routing ÷ cruise speed + 15 min taxi/climb/descent`, rounded up to 5 min. Type over it when ops gives a firm figure: `1.50` or `1:50` both mean 1 h 50 min (minutes always two digits, e.g. `1.05`).
 - **Standard sector times**: sectors listed in `FIXED_BT` in `src/quote-desk.html` use the team's set block time instead of the estimate, per aircraft and in both directions (VT-NDA: AMD↔NAG 1:30, NAG↔BOM 1:30, BOM↔ATQ 3:15, ATQ↔DEL 1:10. VT-ZST and VT-APL: Coimbatore↔Amravati 1:55, BOM↔DEL 2:10. VT-APL only: BOM↔NAG 1:25, NAG→PNQ 1:10, PNQ→BOM 0:40, BOM→SAG 0:45, SAG→NAG 1:00, UDR→BOM 1:25, BOM↔Goa 1:10). Exact direction wins; otherwise the reverse sector's time is used. They show a "Standard" tag and can still be typed over.
